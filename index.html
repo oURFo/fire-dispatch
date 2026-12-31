@@ -204,7 +204,38 @@ body.home>*:not(#landing),body.learning>*:not(#practice):not(#orderSheet){displa
 #shell .awaitPark .condition{color:#ffe489;font-weight:bold}
 @keyframes parkingAlert{50%{background:#a54a11;box-shadow:inset 0 0 0 3px #ffdc83}}
 @media(prefers-reduced-motion:reduce){#shell #switches .pending,#shell .vehicleRow.awaitPark{animation:none}}
-}</style><body id="shell"><div id="landing"></div><div id="practice"></div>
+}
+@media(min-width:921px){
+.active #orderSheet{left:var(--edge,60%);right:var(--gap,0px);background:#07121bec;overflow:auto;padding:8px}
+.active #orderSheet section{width:100%;min-width:0}
+}
+@media(max-width:920px){
+body.active:has(#game.tab-cmd){display:flex;flex-direction:column;padding-bottom:calc(58px + max(6px,env(safe-area-inset-bottom)))}
+.active #game.tab-cmd{display:flex!important;align-items:stretch;flex:1;min-height:0;flex-direction:column;gap:4px;margin:0}
+#game.tab-cmd article,#game.tab-cmd article>section:first-child,#game.tab-cmd #map{display:flex;align-self:stretch;align-items:stretch;flex:1;min-height:0;min-width:0;margin:0;padding:0}
+#game.tab-cmd article>section:first-child>*:not(#map),#game.tab-cmd #triage,#game.tab-cmd #orders .roster,.active:has(.tab-cmd) #quick{display:none}
+#game.tab-cmd #map{position:relative}
+#game.tab-cmd #map svg{position:absolute;inset:0;width:100%;height:100%;max-height:none;margin:0}
+#game.tab-cmd>div>section{padding:5px}
+#game.tab-cmd .squadGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#game.tab-cmd #orders .squad{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:3px;padding:4px;margin:3px 0}
+#game.tab-cmd #orders .squad button{min-height:38px}
+#game.tab-cmd .squadLine{margin:2px 0;padding:2px;font-size:12px;line-height:1.25}
+#game.tab-cmd .detailHeading{margin:0;font-size:14px}
+#game.tab-cmd .medicalSquad{padding:5px;margin:3px}
+.active #orderSheet{top:auto;background:#07121b;max-height:100dvh;overflow:auto;padding:5px}
+.active #orderSheet section{padding:8px;width:100%}
+.active #orderSheet :is(h2,p,header,nav){margin:3px 0}
+}
+@media(max-width:920px) and (max-height:500px) and (orientation:landscape){
+.active #game.tab-cmd{flex-direction:row}
+#game.tab-cmd>div{width:55%}
+.active #orderSheet{left:44%;top:0}
+#game.tab-cmd #orders .squad{flex-direction:row;align-items:center}
+#game.tab-cmd #orders .squad button{width:43px;flex:none}
+#game.tab-cmd #orders .squadLine{font-size:11px;margin:1px;padding:1px}
+}
+body.active:has(#orderSheet[style*=grid]) #game{pointer-events:none}body.active:has(#orderSheet[style*=grid]) #game *{pointer-events:none!important}</style><body id="shell"><div id="landing"></div><div id="practice"></div>
 <header><h1><svg aria-hidden="true" viewBox="0 0 32 36" style="display:inline-block;width:32px;height:36px;vertical-align:middle;margin:0 5px 3px 0"><path fill="#ff723c" d="M16 1 30 6v12Q30 28 16 35 2 28 2 18V6Z"/><path fill="#fff0cd" d="M16 29Q5 25 10 14l3 4q5-5 3-11 12 9 5 18l-2-6q-5 4-3 10Z"/></svg> 火線調度</h1><button class="backMenu" onclick="front()">主畫面</button><select id="level" onchange="preview()"></select><button id="speed" onclick="cycleSpeed()" title="切換倍速 1× → 2× → 4× → 8×">1×</button><button class="gold" id="start" onclick="begin()">出勤</button></header>
 <label><input id="auto" type="checkbox" checked onchange="if(!done){delegate();draw()}">委派停車</label>
 <div id="brief"></div><div id="bar"><b id="clock"></b>　<span id="score"></span> <strong id="result"></strong><span class="jump"><a href="#map">現場</a><a href="#fleet">調度</a></span></div>
@@ -339,6 +370,13 @@ d.step=d.step===3&&!isLine(d)?1:d.step-1
 renderOrders()
 }
 function actionName(x,r,m){return m==='射水'&&x.k==='C'&&r.chemical?'專用藥劑':m}
+function placeSheet(){
+if(typeof window==='undefined'||lesson>=0||mobile()||!draft)return
+let rect=$('game').querySelector(':scope > div').getBoundingClientRect()
+$('orderSheet').style.setProperty('--edge',Math.ceil(rect.left)+'px')
+$('orderSheet').style.setProperty('--gap',Math.max(0,innerWidth-rect.right)+'px')
+}
+if(typeof window!=='undefined')window.addEventListener('resize',placeSheet)
 function renderOrders(error=''){
 let d=draft,x=c[d.id],q=x.teams[d.i],r=z[d.p]
 let h='<header><strong>'+x.id+(q?'　第 '+(d.i+1)+' 組':'')+'</strong><button onclick="cancelOrders()">取消</button></header>'
@@ -368,7 +406,7 @@ h+='<nav>'
 if(d.step&&q&&d.m!=='撤回')h+=btn('上一步','backChoice()')
 if(d.step===3)h+='<button class="gold" onclick="commitOrders()">確認發布</button>'
 $('orderSheet').innerHTML='<section>'+h+'</nav></section>'
-$('orderSheet').style.display='grid'
+$('orderSheet').style.display='grid';placeSheet()
 }
 function commitOrders(){
 if(!draft||draft.step!==3||done||!started)return
