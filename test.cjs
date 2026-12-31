@@ -39,9 +39,13 @@ sel=1;c[1].parkAt-=6000
 function checkFocus(){
 draw();let html=$('map').innerHTML
 assert.equal((html.match(/class="medicFocus"/g)||[]).length,2)
-for(let n of [1,2])assert(html.includes('fill="#102431">'+n+'</text>'))
+assert.equal((html.match(/class="medicFocus" data-team="1"/g)||[]).length,2)
+assert(!html.includes('class="fireFocus"'))
 }
-checkFocus();sel=0;draw();assert(!$('map').innerHTML.includes('medicFocus'));sel=1
+checkFocus();sel=0;c[0].parkAt-=6000;draw();
+assert.equal(($('map').innerHTML.match(/class="fireFocus" data-team="1"/g)||[]).length,4)
+assert.equal(($('map').innerHTML.match(/class="fireFocus" data-team="2"/g)||[]).length,3)
+assert(!$('map').innerHTML.includes('medicFocus'));sel=1
 let light=foundPatient({name:'A',life:91,heatDose:3,smokeDose:6})
 let severe=foundPatient({name:'B',life:32,heatDose:40,smokeDose:28})
 for(let patient of [light,severe])receivePatient(c[0],{patient})

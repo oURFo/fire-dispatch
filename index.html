@@ -872,7 +872,7 @@ return routeTo(q.positions?.[0]||spots[x.slot],door)
 }
 function idleSpots(x,q,j){
 let [a,b]=spots[x.slot]
-return Array.from({length:q.n},(_,i)=>vertical(x.slot)?[a+25,b-35+j*44+i*10]:[a-36+j*43+i*10,b-24])
+return Array.from({length:q.n},(_,i)=>{let offset=(i-(q.n-1)/2)*19+(x.teams.length===1?0:j?39:-31);return vertical(x.slot)?[a+26,b+offset]:[a+offset,b-26]})
 }
 function crewPositions(x,q,j,now=t){
 if(q.move){
@@ -905,7 +905,13 @@ let tracks=[],liveDots=[]
 function dot(color){
 return `<circle r="5.2" fill="${color}" stroke="#101923" stroke-width="1.6"/>`
 }
-function firefighter(){return dot('#ff821c')}
+function firefighter(x,j){
+if(c?.[sel]!==x)return dot('#ff821c')
+return numberedDot('fireFocus','#ff821c',j+1,8)
+}
+function numberedDot(cls,color,team,r){
+return `<g class="${cls}" data-team="${team}"><circle r="${r+1}" fill="#102431" stroke="#ffdb75" stroke-width="1"/><circle r="${r}" fill="${color}"/><text y="${r*.54}" font-size="${r*1.55}" font-weight="900" fill="#102431">${team}</text></g>`
+}
 function walker(){return dot('#ffffff')}
 function tracked(art,locate){
 const id=tracks.push(locate)-1,pt=locate(0)
@@ -913,7 +919,7 @@ return `<g data-track="${id}" transform="translate(${pt||[0,0]})" visibility="${
 }
 function standing(x,q,j){
 let frame=-1,positions
-return Array.from({length:q.n},(_,i)=>tracked(hitArea(x,j,firefighter(j)),delta=>{
+return Array.from({length:q.n},(_,i)=>tracked(hitArea(x,j,firefighter(x,j)),delta=>{
 if(q.m==='搜救'&&q.time+delta>=q.enter-2*(q.n-1-i))return null
 if(frame!==delta){frame=delta;positions=crewPositions(x,q,j,t+delta)}
 return positions[i]
@@ -944,7 +950,7 @@ let path=routeTo(q.move.routes[0].at(-1),q.carry?q.patient.pos:spots[x.slot])
 let s='',length=lineLength(path),age=12-q.exit,paceOut=q.carry&&z[q.p].h>65?.5:1
 for(let n=0;n<q.n;n++){
 if(q.carry&&n===1)continue
-let art=firefighter(j)
+let art=firefighter(x,j)
 if(q.carry&&n===0)art='<rect x="-12" y="-4" width="24" height="8" rx="3" fill="#ffbc41"/><circle r="4" fill="#ef6141"/><g transform="translate(-17 0)">'+art+'</g><g transform="translate(17 0)">'+art+'</g>'
 s+=tracked(hitArea(x,j,art),delta=>{
 let sec=age+delta*paceOut-n*1.1
@@ -1139,20 +1145,19 @@ function medicalPanel(x){
 let p=x.patient,ready=p?.stage==='可後送'
 let status=!p?'等待患者交接':ready?'後送 '+p.id+'　·　7 分鐘返場':p.stage+'　'+fmt(Math.max(0,p.until-t))
 let care=p?'<div class="care"><b style="color:'+colorOf(p)+'">'+p.id+' · '+band(p)+'</b>　'+injury(p)+'<br>救出時 '+Math.ceil(p.initial)+' → 目前 '+Math.ceil(p.hp)+' / 100</div>':'<div class="care">場外待命，優先接應狀態最低的患者。</div>'
-return '<div class="transport"><div class="medHead"><strong>第 1 組 · 救護員 2 名</strong>'+(lesson<0?'<button onclick="showTab(&quot;map&quot;)">定位隊員 ① ②</button>':'')+'</div>'+care+'<button class="sendPatient" onclick="vehicleOrder()" '+(ready?'':'disabled')+'>'+status+'</button></div>'
+return '<div class="transport"><div class="medHead"><strong>第 1 組 · 救護員 2 名</strong>'+(lesson<0?'<button onclick="showTab(&quot;map&quot;)">定位第 1 組</button>':'')+'</div>'+care+'<button class="sendPatient" onclick="vehicleOrder()" '+(ready?'':'disabled')+'>'+status+'</button></div>'
 }
 function patientList(){
 let active=patients.filter(p=>p.stage!=='已後送'&&p.stage!=='搬運中')
 if(!active.length)return ''
 return '<div class="roster">'+active.sort((a,b)=>a.hp-b.hp).map(p=>'<div><b style="color:'+colorOf(p)+'">'+p.id+' '+band(p)+'</b>　'+Math.ceil(p.hp)+'　'+p.stage+' '+(p.car||'')+'</div>').join('')+'</div>'
 }
-function medicMarker(number,selected){
-if(!selected)return walker()
-return '<g class="medicFocus"><circle r="15" fill="#ffbc3c" opacity=".36"/><circle r="11.5" fill="white" stroke="#102431" stroke-width="4"/><circle r="12.5" fill="none" stroke="#ffbf37" stroke-width="2.5"/><text y="6" font-size="18" font-weight="900" fill="#102431">'+number+'</text></g>'
+function medicMarker(selected){
+return selected?numberedDot('medicFocus','white',1,11.5):walker()
 }
 function medicalArt(x,preview){
 const focused=!preview&&c[sel]===x
-const pair=(a,b)=>[-1,1].map((side,i)=>'<g transform="translate('+(a+side*(focused?18:10))+' '+b+')">'+hitArea(x,0,medicMarker(i+1,focused))+'</g>').join('')
+const pair=(a,b)=>[-1,1].map((side,i)=>'<g transform="translate('+(a+side*(focused?18:10))+' '+b+')">'+hitArea(x,0,medicMarker(focused))+'</g>').join('')
 let p=preview?null:x.patient,[a,b]=spots[x.slot]
 if(!p)return pair(a,b-24)
 if(p.stage==='可後送')return (focused?pair(a,b):'')+'<text x="'+a+'" y="'+(b-25)+'" fill="'+colorOf(p)+'">'+p.id+'</text>'
@@ -1162,7 +1167,7 @@ let f=Math.min(1,(t+dt-p.at)/p.duration)
 return along(route,len*(p.stage==='前往接應'?f:p.stage==='移送上車'?1-f:1))
 }
 let out=''
-for(let side of [-1,1])out+=tracked(hitArea(x,0,medicMarker(side<0?1:2,focused)),dt=>{let [u,v]=location(dt);return [u+side*(focused?18:13),v]})
+for(let side of [-1,1])out+=tracked(hitArea(x,0,medicMarker(focused)),dt=>{let [u,v]=location(dt);return [u+side*(focused?18:13),v]})
 if(p.stage==='移送上車')out+=tracked(patientIcon(p),location)
 return out
 }
