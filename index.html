@@ -235,10 +235,26 @@ body.active:has(#game.tab-cmd){display:flex;flex-direction:column;padding-bottom
 #game.tab-cmd #orders .squad button{width:43px;flex:none}
 #game.tab-cmd #orders .squadLine{font-size:11px;margin:1px;padding:1px}
 }
-body.active:has(#orderSheet[style*=grid]) #game{pointer-events:none}body.active:has(#orderSheet[style*=grid]) #game *{pointer-events:none!important}</style><body id="shell"><div id="landing"></div><div id="practice"></div>
+body.active:has(#orderSheet[style*=grid]) #game{pointer-events:none}body.active:has(#orderSheet[style*=grid]) #game *{pointer-events:none!important}
+#picker,.choosing #level{display:none}
+.choosing #picker{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:center;gap:6px;margin-top:8px}
+#picker>button{font-size:27px;padding:0;min-height:55px}
+#tiles{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 0;scrollbar-width:thin;scrollbar-color:#577182 #13212b}
+#tiles button{flex:0 0 146px;scroll-snap-align:center;display:block;position:relative;padding:3px;border:2px solid #354959;background:#10202c;font-size:14px;color:#cfdeea;overflow:hidden}
+#tiles img,#tiles i{display:grid;place-items:center;width:100%;height:85px;object-fit:cover;border-radius:6px;margin-bottom:5px;background:linear-gradient(120deg,#164453,#233048);font-size:40px}
+#tiles b{position:absolute;left:3px;top:3px;background:#091420ed;border-radius:5px 0 7px 0;padding:2px 6px;font-size:12px}
+#tiles [aria-pressed=true]{border-color:#ff9e53;color:#ffbd83;background:#39281e}
+#tiles [aria-pressed=true] b{background:#ffa660;color:#17202c}
+@media(max-width:920px){
+.choosing #picker{grid-template-columns:28px minmax(0,1fr) 28px;gap:3px}
+#tiles button{flex-basis:112px;font-size:12px}
+#tiles img,#tiles i{height:64px}
+.choosing #brief main{margin-top:6px}
+}
+</style><body id="shell"><div id="landing"></div><div id="practice"></div>
 <header><h1><svg aria-hidden="true" viewBox="0 0 32 36" style="display:inline-block;width:32px;height:36px;vertical-align:middle;margin:0 5px 3px 0"><path fill="#ff723c" d="M16 1 30 6v12Q30 28 16 35 2 28 2 18V6Z"/><path fill="#fff0cd" d="M16 29Q5 25 10 14l3 4q5-5 3-11 12 9 5 18l-2-6q-5 4-3 10Z"/></svg> 火線調度</h1><button class="backMenu" onclick="front()">主畫面</button><select id="level" onchange="preview()"></select><button id="speed" onclick="cycleSpeed()" title="切換倍速 1× → 2× → 4× → 8×">1×</button><button class="gold" id="start" onclick="begin()">出勤</button></header>
 <label><input id="auto" type="checkbox" checked onchange="if(!done){delegate();draw()}">委派停車</label>
-<div id="brief"></div><div id="bar"><b id="clock"></b>　<span id="score"></span> <strong id="result"></strong><span class="jump"><a href="#map">現場</a><a href="#fleet">調度</a></span></div>
+<div id="picker"><button aria-label="上一關" onclick="chooseLevel(+$('level').value-1)">‹</button><div id="tiles" role="group" aria-label="選擇關卡"></div><button aria-label="下一關" onclick="chooseLevel(+$('level').value+1)">›</button></div><div id="brief"></div><div id="bar"><b id="clock"></b>　<span id="score"></span> <strong id="result"></strong><span class="jump"><a href="#map">現場</a><a href="#fleet">調度</a></span></div>
 <main hidden id="game" style="display:none"><article><section>
 <header><strong id="title"></strong></header>
 <div id="map"></div><small>慢閃 待處置　亮 處置中　暗 無警報　／　<span style="color:#ff821c">●</span> 消防員　<span style="color:#ffffff">●</span> 救護員</small>
@@ -488,7 +504,37 @@ const levels=[
 function randomLevel(){let n=2+pick(3),v=Array.from({length:n},()=>pick(2));v[pick(n)]=2;return ['隨機勤務',v.map(()=>32+pick(36)),v,.29+pick(12)/100,'EEAAF',25+pick(40)]}
 $('level').innerHTML=[...levels,['隨機關卡']].map(([name],i)=>'<option value="'+i+'">'+(i<levels.length?String(i+1).padStart(2,'0'):'✦')+'　'+name+'</option>').join('')
 let t,z,c,sel,target,waiting,total,sent,logs,mission,done=true,started=false,requests,base,typing,sequence
-function preview(){renderBrief()}
+function chooseLevel(i){
+$('level').value=(i+levels.length+1)%(levels.length+1)
+preview()
+}
+function preview(){
+if(typeof window!=='undefined'){
+let row=$('tiles'),current=+$('level').value
+if(!row.children.length){
+for(let i=0;i<=levels.length;i++){
+let button=document.createElement('button')
+button.onclick=()=>chooseLevel(i)
+if(i<levels.length){
+let img=new Image()
+img.alt=''
+let svg=renderBrief(i).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="630" height="465" ')
+img.onload=img.onerror=()=>URL.revokeObjectURL(img.src)
+img.src=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}))
+button.append(img)
+}else button.innerHTML='<i>?</i>'
+let badge=document.createElement('b')
+badge.textContent=i<levels.length?String(i+1).padStart(2,'0'):'✦'
+button.append(badge,levels[i]?.[0]||'隨機勤務')
+row.append(button)
+}
+}
+Array.from(row.children).forEach((el,i)=>el.setAttribute('aria-pressed',i===current))
+let tile=row.children[current]
+row.scrollTo({left:tile.offsetLeft-row.offsetLeft+(tile.offsetWidth-row.clientWidth)/2,behavior:'instant'})
+}
+renderBrief()
+}
 // 每條道路由場外入口起算。停車位沿指定車道依序分布。
 const road=(y,...xs)=>xs.map(x=>[[-60,y],[x,y]])
 const lane=(x,...ys)=>ys.map(y=>[[x,520],[x,y]])
@@ -1382,12 +1428,13 @@ updatePanel('orders',detailPanel(x))
 }
 if(typeof requestAnimationFrame==='function')requestAnimationFrame(animateField)
 
-function renderBrief(){
-let l=levels[+$('level').value],d=l||['隨機勤務',[61,30,54,24],[1,0,2,1],0,'EEAAF']
+function renderBrief(index){
+let l=levels[index??+$('level').value],d=l||['隨機勤務',[61,30,54,24],[1,0,2,1],0,'EEAAF']
 let regions=d[1].map((f,i)=>({name:'ABCD'[i],f,h:Math.min(f+26,97),v:d[2][i],progress:0,safe:!f}))
 if(regions.length<4)regions.push({name:'ABCD'[regions.length],f:0,h:12,safe:true})
-setSite(+($('level').value??11),regions.length)
+setSite(index??+($('level').value??11),regions.length)
 let cars=[{id:districts[site]+(scenarios[site][2]>=0?'51':'11'),k:scenarios[site][2]>=0?'C':'E',slot:1,teams:[{n:4},{n:3}]},{id:districts[site]+'91',slot:10,a:true,teams:[]}]
+if(index!=null)return scene(regions,cars,0,0,0,true)
 $('brief').innerHTML='<main><section><header><strong>現場示意</strong><small>車輛配置僅供預覽</small></header>'+scene(regions,cars,0,0,0,true)+'<small>橙色火焰　起火點　／　P　停車位　／　◆　待送醫</small></section><section class="mission"><small>勤務簡報　／　'+(l?'第 '+(Number($('level').value)+1)+' 關':'隨機模式')+'</small><h2>'+d[0]+'</h2><div class="stats">'+(l?'<div><b>'+d[1].filter(Boolean).length+'</b> 起火點</div><div><b>'+d[2].reduce((a,b)=>a+b)+'</b> 受困</div><div><b>'+(d[4].length+(scenarios[site][2]>=0?1:0))+'</b> 車輛</div>':'出勤時產生新的火勢、人數與故障時間')+'</div><p>'+(l?terrain[site][1]:'地形將隨機抽選')+'</p><h3>供水條件</h3><small>'+(l?'消防栓 '+hydrantSites.length+' 座　首批消防車水量 '+levelStock[+$('level').value]+'%':'隨機 0～2 座消防栓，首批水量 55～100%')+'</small><h3>救援目標</h3><p>救出受困者後，救護員會自動接應。選擇顯示「可後送」的救護車下令送醫。壓制火勢後，派組檢查各區殘火，確保搜救人員撤出。</p><h3>指揮流程</h3><p>出勤後先暫停勘查。選車、指定區域，再選水源與任務。每座 H 栓可供一組，不扣水箱。切換水源會重新拉線，待命釋放消防栓。開始指揮後時間持續流動。點上方倍速鍵可切換 1×、2×、4×、8×。</p><small>火勢達 100 或受困者狀態歸零即失敗。數值僅供遊戲使用。</small><button class="gold" onclick="begin()">出勤勘查　→</button></section></main>'
 }
 let lesson=-1,previousAuto=true,previousLevel=0
