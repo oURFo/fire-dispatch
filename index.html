@@ -251,6 +251,24 @@ body.active:has(#orderSheet[style*=grid]) #game{pointer-events:none}body.active:
 #tiles img,#tiles i{height:64px}
 .choosing #brief main{margin-top:6px}
 }
+
+.transport{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:6px 0}
+.medHead{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+#orders .transport .care,.transport .care{margin:0;padding:7px 10px;line-height:1.45;font-size:14px}
+#shell #orders .sendPatient,#practice .sendPatient{width:100%;min-height:52px;font-size:17px;font-weight:800;border-radius:10px;margin:0}
+.transport .sendPatient:enabled{color:#062820;background:#6de6c5;border:2px solid #aeffe7}
+.transport .sendPatient:disabled{color:#ccdae3;background:#243847;opacity:1}
+@media(min-width:921px){
+#game>div>section:first-child:has(.transport){display:flex;flex-direction:column}
+#game #orders:has(.transport){order:-1;background:#11222f;border-bottom:1px solid #496073;margin-bottom:12px}
+#orders .medHead button{display:none}
+}
+@media(max-width:920px) and (max-height:500px){
+#game.tab-cmd #orders .transport{gap:3px;margin:2px 0}
+#game.tab-cmd #orders .transport .care{font-size:12px;padding:3px 5px;line-height:1.25}
+#game.tab-cmd #orders .sendPatient{min-height:44px;font-size:15px}
+#game.tab-cmd #orders .medHead{font-size:12px}
+}
 </style><body id="shell"><div id="landing"></div><div id="practice"></div>
 <header><h1><svg aria-hidden="true" viewBox="0 0 32 36" style="display:inline-block;width:32px;height:36px;vertical-align:middle;margin:0 5px 3px 0"><path fill="#ff723c" d="M16 1 30 6v12Q30 28 16 35 2 28 2 18V6Z"/><path fill="#fff0cd" d="M16 29Q5 25 10 14l3 4q5-5 3-11 12 9 5 18l-2-6q-5 4-3 10Z"/></svg> 火線調度</h1><button class="backMenu" onclick="front()">主畫面</button><select id="level" onchange="preview()"></select><button id="speed" onclick="cycleSpeed()" title="切換倍速 1× → 2× → 4× → 8×">1×</button><button class="gold" id="start" onclick="begin()">出勤</button></header>
 <label><input id="auto" type="checkbox" checked onchange="if(!done){delegate();draw()}">委派停車</label>
@@ -354,7 +372,7 @@ return `<div class="squad ${focusTeam===i?'focused':''}"><div><strong>第 ${i+1}
 function detailPanel(x){
 let h='<div class="detailHeading"><strong>'+x.id+'　'+apparatus[x.k]+'</strong><b>'+vehicleStatus(x)+'</b></div>'
 if(x.slot<0)return h+'<small>'+(x.state==='待停'?'請至現場選擇停車位。':'抵達後即可部署。')+'</small>'
-if(x.a)return h+'<div class="medicalSquad"><strong>第 1 組　救護區</strong>'+medicalPanel(x)+'</div>'+patientList()
+if(x.a)return h+medicalPanel(x)
 h+='<small>水箱 '+Math.floor(x.w)+' / '+x.cap+' L　'+(x.repair?'泵浦故障，自動搶修中':'')+'</small>'
 h+='<div class="squadGrid">'+x.teams.map((q,i)=>squadBox(x,q,i)).join('')+'</div>'
 return h+btn('離場補水 · 5 分鐘返場','vehicleOrder()',false,!started||x.repair||x.w===x.cap||x.teams.some(q=>q.m!=='待命'))
@@ -1108,10 +1126,9 @@ return '救護員正接應或處置患者。完成上車後，選取對應救護
 }
 function medicalPanel(x){
 let p=x.patient,ready=p?.stage==='可後送'
-let line='<small>救護員 2 名 · 優先接手狀態最低者（遊戲指數）</small>'+(mobile()?'<button onclick="showTab(\'map\')">定位隊員 ① ②</button>':'')
-if(p)line+='<div class="care"><strong style="color:'+colorOf(p)+'">'+p.id+'　'+band(p)+'</strong>　'+injury(p)+'<br>救出時 '+Math.ceil(p.initial)+' → 目前 '+Math.ceil(p.hp)+' / 100<small>'+p.stage+(ready?'':'　剩 '+fmt(Math.max(0,p.until-t)))+'</small></div>'
-else line+='<p>場外待命，等候患者交接。</p>'
-return line+btn(ready?'後送 '+p.id+' · 7 分鐘返場':'等待接載完成','vehicleOrder()',false,!ready)
+let status=!p?'等待患者交接':ready?'後送 '+p.id+'　·　7 分鐘返場':p.stage+'　'+fmt(Math.max(0,p.until-t))
+let care=p?'<div class="care"><b style="color:'+colorOf(p)+'">'+p.id+' · '+band(p)+'</b>　'+injury(p)+'<br>救出時 '+Math.ceil(p.initial)+' → 目前 '+Math.ceil(p.hp)+' / 100</div>':'<div class="care">場外待命，優先接應狀態最低的患者。</div>'
+return '<div class="transport"><div class="medHead"><strong>第 1 組 · 救護員 2 名</strong>'+(lesson<0?'<button onclick="showTab(&quot;map&quot;)">定位隊員 ① ②</button>':'')+'</div>'+care+'<button class="sendPatient" onclick="vehicleOrder()" '+(ready?'':'disabled')+'>'+status+'</button></div>'
 }
 function patientList(){
 let active=patients.filter(p=>p.stage!=='已後送'&&p.stage!=='搬運中')
