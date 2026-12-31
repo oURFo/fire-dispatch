@@ -271,8 +271,14 @@ body.active:has(#orderSheet[style*=grid]) #game{pointer-events:none}body.active:
 #game.tab-cmd #orders .sendPatient{min-height:44px;font-size:15px}
 #game.tab-cmd #orders .medHead{font-size:12px}
 }
+
+.soundKey{display:none}
+.active .soundKey,.poster .soundKey{display:block;min-width:40px;min-height:38px;padding:4px;font-size:18px;margin-left:auto}
+.poster .soundKey{position:absolute;top:12px;right:12px;z-index:2}
+.active #speed{margin-left:0}
+@media(max-width:350px){.active>header{gap:3px}.active #start{font-size:13px}.active>label{font-size:13px}.active #speed{min-width:42px}}
 </style><body id="shell"><div id="landing"></div><div id="practice"></div>
-<header><h1><svg aria-hidden="true" viewBox="0 0 32 36" style="display:inline-block;width:32px;height:36px;vertical-align:middle;margin:0 5px 3px 0"><path fill="#ff723c" d="M16 1 30 6v12Q30 28 16 35 2 28 2 18V6Z"/><path fill="#fff0cd" d="M16 29Q5 25 10 14l3 4q5-5 3-11 12 9 5 18l-2-6q-5 4-3 10Z"/></svg> 火線調度</h1><button class="backMenu" onclick="front()">主畫面</button><select id="level" onchange="preview()"></select><button id="speed" onclick="cycleSpeed()" title="切換倍速 1× → 2× → 4× → 8×">1×</button><button class="gold" id="start" onclick="begin()">出勤</button></header>
+<header><h1><svg aria-hidden="true" viewBox="0 0 32 36" style="display:inline-block;width:32px;height:36px;vertical-align:middle;margin:0 5px 3px 0"><path fill="#ff723c" d="M16 1 30 6v12Q30 28 16 35 2 28 2 18V6Z"/><path fill="#fff0cd" d="M16 29Q5 25 10 14l3 4q5-5 3-11 12 9 5 18l-2-6q-5 4-3 10Z"/></svg> 火線調度</h1><button class="backMenu" onclick="front()">主畫面</button><select id="level" onchange="preview()"></select><button type="button" class="soundKey" onclick="toggleSound()" aria-label="音效">🔊</button><button id="speed" onclick="cycleSpeed()" title="切換倍速 1× → 2× → 4× → 8×">1×</button><button class="gold" id="start" onclick="begin()">出勤</button></header>
 <label><input id="auto" type="checkbox" checked onchange="if(!done){delegate();draw()}">委派停車</label>
 <div id="picker"><button aria-label="上一關" onclick="chooseLevel(+$('level').value-1)">‹</button><div id="tiles" role="group" aria-label="選擇關卡"></div><button aria-label="下一關" onclick="chooseLevel(+$('level').value+1)">›</button></div><div id="brief"></div><div id="bar"><b id="clock"></b>　<span id="score"></span> <strong id="result"></strong><span class="jump"><a href="#map">現場</a><a href="#fleet">調度</a></span></div>
 <main hidden id="game" style="display:none"><article><section>
@@ -714,7 +720,156 @@ s+=`<rect x="-8" y="-4" width="${i===2?26:15}" height="${i===2?6:12}" rx="${i===
 return s
 }
 
-function report(s){record(s);$('quick').textContent=fmt(t)+'　'+s;if(tab==='radio')paintRadio();logs.unshift(fmt(t)+'　'+s);logs.length=Math.min(logs.length,40);$('log').innerHTML=logs.join('<br>');$('log').scrollTop=0}
+let soundOn=true,audioCtx,master,noiseBuffer,nextMix=0
+const sirens=new Map()
+if(typeof window!=='undefined'){
+try{soundOn=localStorage.getItem('dispatch-sound')!=='off'}catch{}
+document.addEventListener('visibilitychange',()=>{
+if(document.hidden){quietScene();audioCtx?.suspend().catch(()=>{})}
+else if(soundOn&&audioCtx)unlockAudio()
+})
+document.addEventListener('pointerdown',()=>{if(audioCtx?.state==='suspended'&&soundOn)unlockAudio()})
+}
+function soundLabel(){
+document.querySelectorAll('.soundKey').forEach(b=>{
+b.textContent=soundOn?'🔊':'🔇'
+b.title=b.ariaLabel=soundOn?'關閉音效':'開啟音效'
+b.setAttribute('aria-pressed',String(soundOn))
+})
+}
+function unlockAudio(){
+if(typeof window==='undefined'||!soundOn||document.hidden)return
+try{
+if(!audioCtx){
+const Context=window.AudioContext||window.webkitAudioContext
+if(!Context)return
+audioCtx=new Context()
+master=audioCtx.createGain()
+master.gain.value=.45
+let limit=audioCtx.createDynamicsCompressor()
+limit.threshold.value=-14;limit.ratio.value=10
+master.connect(limit).connect(audioCtx.destination)
+noiseBuffer=audioCtx.createBuffer(1,audioCtx.sampleRate,audioCtx.sampleRate)
+let data=noiseBuffer.getChannelData(0)
+for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+}
+if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{})
+}catch{}
+}
+function toggleSound(){
+soundOn=!soundOn
+try{localStorage.setItem('dispatch-sound',soundOn?'on':'off')}catch{}
+soundLabel()
+if(soundOn)unlockAudio()
+if(!master)return
+master.gain.setTargetAtTime(soundOn?.45:0,audioCtx.currentTime,.012)
+if(soundOn){ping(790,.11);nextMix=0}
+else quietScene()
+}
+function ping(freq,duration,delay=0,noise=false){
+if(!master||!soundOn||document.hidden)return
+let a=audioCtx,start=a.currentTime+delay,end=start+duration,g=a.createGain()
+let source=noise?a.createBufferSource():a.createOscillator()
+if(noise){
+source.buffer=noiseBuffer
+let filter=a.createBiquadFilter()
+filter.frequency.value=freq
+source.connect(filter).connect(g)
+}else{source.frequency.value=freq;source.connect(g)}
+g.gain.setValueAtTime(0,start)
+g.gain.linearRampToValueAtTime(noise?.85:.19,start+.012)
+g.gain.exponentialRampToValueAtTime(.0001,end)
+g.connect(master);source.start(start);source.stop(end+.01)
+}
+function alertSound(msg){
+if(!master||lesson>=0||!soundOn||done)return
+if(msg.startsWith('爆炸！')){ping(280,.95,0,true);ping(64,.76)}
+if(/警報|爆炸！|故障|自動撤回|水箱已空|耗盡/.test(msg)){
+for(let i=0;i<3;i++)ping(1050,.16,i*.21)
+}else if(msg.includes('已接載')){ping(780,.15);ping(1120,.25,.15)}
+else if(/開始指揮|增援受理|修復完成/.test(msg)){ping(650,.14);ping(3400,.12,.1,true)}
+}
+function newSiren(x,i){
+let a=audioCtx,carrier=a.createOscillator(),wave=a.createOscillator(),depth=a.createGain(),gain=a.createGain()
+carrier.type='triangle'
+carrier.frequency.value=(x.a?940:755)+i*11%83
+wave.frequency.value=(x.a?1.82:.46)+(i%7)*.071
+depth.gain.value=x.a?180:270
+wave.connect(depth).connect(carrier.frequency)
+gain.gain.value=0
+carrier.connect(gain)
+if(a.createStereoPanner){
+let pan=a.createStereoPanner()
+pan.pan.value=x.slot>=0?(spots[x.slot][0]-315)/525:((i%5)-2)*.19
+gain.connect(pan).connect(master)
+}else gain.connect(master)
+wave.start();carrier.start()
+return {gain,stop(){
+let now=a.currentTime
+gain.gain.setTargetAtTime(0,now,.04)
+carrier.stop(now+.24);wave.stop(now+.24)
+}}
+}
+let spray
+function mixWater(jets,mist){
+let a=audioCtx,now=a.currentTime
+if(!jets&&!mist){
+if(spray){
+spray.gain.gain.setTargetAtTime(0,now,.05)
+spray.source.stop(now+.3)
+spray=null
+}
+return
+}
+if(!spray){
+let source=a.createBufferSource(),filter=a.createBiquadFilter(),gain=a.createGain()
+source.buffer=noiseBuffer;source.loop=true
+filter.type='bandpass';filter.Q.value=.55
+gain.gain.value=0
+source.connect(filter).connect(gain).connect(master)
+source.start()
+spray={source,filter,gain}
+}
+spray.filter.frequency.setTargetAtTime((jets*830+mist*2700)/(jets+mist),now,.15)
+spray.gain.gain.setTargetAtTime(Math.min(.15,.08+.015*(jets+mist)),now,.12)
+}
+function quietScene(){
+if(spray)mixWater(0,0)
+for(let voice of sirens.values())voice.stop()
+sirens.clear()
+}
+function mixScene(){
+if(!master||!soundOn||document.hidden||lesson>=0||done)return
+let now=Date.now()
+if(now<nextMix)return
+nextMix=now+60
+let active=[],jets=0,mist=0
+c.forEach((x,i)=>{
+if(x.slot>=0&&!x.repair)for(let q of x.teams){
+if(isLine(q)&&t>=q.ready&&(q.source||x.w>0)){
+if(q.m==='射水')jets++
+else mist++
+}
+}
+let gain=0
+if(x.slot>=0){
+let age=(now-x.parkAt)/1000
+if(age<5)gain=Math.min(1,.3+age*.55,(5-age)/1.3)
+}else if(x.state==='待停'){
+gain=Math.max(0,1-(now-x.sirenAt)/4000)
+}else if(x.leftAt&&now-x.leftAt<5000)gain=1-(now-x.leftAt)/5000
+else if(started&&x.eta>t&&x.eta-t<=12)gain=(13-x.eta+t)/14
+if(gain>0){
+if(!sirens.has(x))sirens.set(x,newSiren(x,i))
+active.push([sirens.get(x),gain])
+}else if(sirens.has(x)){sirens.get(x).stop();sirens.delete(x)}
+})
+mixWater(jets,mist)
+for(let [voice,gain] of active)voice.gain.gain.setTargetAtTime(.19*gain/Math.sqrt(active.length),audioCtx.currentTime,.08)
+}
+
+
+function report(s){alertSound(s);record(s);$('quick').textContent=fmt(t)+'　'+s;if(tab==='radio')paintRadio();logs.unshift(fmt(t)+'　'+s);logs.length=Math.min(logs.length,40);$('log').innerHTML=logs.join('<br>');$('log').scrollTop=0}
 // 本遊戲的出勤配置與風險參數
 const apparatus={E:'水箱車',F:'小型水箱車',C:'化學車',A:'一般救護車',B:'加護型救護車'}
 const districts=['溪南','中山','新安','河濱','東寧','北站','青山','新港','西門','海港','南郊']
@@ -941,6 +1096,7 @@ vehicleNodes=Array.from($('map').querySelectorAll("[data-slot]"),n=>[n,drivePath
 paintDots()
 }
 function animateField(){
+mixScene()
 syncClock();paintVehicles()
 paintDots()
 requestAnimationFrame(animateField)
@@ -1179,6 +1335,7 @@ return patients.filter(p=>['待接手','前往接應','評估中','處置中'].i
 }
 
 function begin(){
+if(lesson<0)unlockAudio()
 if(!done){startCommand();return}
 mission=levels[+$('level').value]||randomLevel();let [name,f,v,g,units]=mission
 cancelOrders();fleetPage=0;focusTeam=-1;patients=[];speed=1;elapsedMs=0;$('speed').textContent='1×';t=sel=target=waiting=sent=requests=0;done=false;started=false;sequence=0;logs=[];historyLog=[];reviewOpen=false;radioPage=reviewPage=0;$('shell').className='active';$('debrief').innerHTML='';showTab('map');if(typeof window!=='undefined')window.scrollTo(0,0);c=[];total=v.reduce((a,b)=>a+b)
@@ -1217,7 +1374,7 @@ function park(x,i){if(x.state!=='待停'||!spots[i]||c.some(y=>y.slot===i))retur
 for(let q of x.teams){q.positions=null;q.move=null;q.hose=null}x.parkAt=Date.now();x.slot=i;x.state='就位';report(x.id+' 已停靠 '+(i+1)+' 號位')}
 function delegate(){if(!$('auto').checked)return
 for(let x of c)if(x.state==='待停'){let p=x.a?[8,9,10,11]:[1,6,3,4,0,7,2,5];let i=p.concat(spots.map((_,n)=>n)).find(i=>!c.some(y=>y.slot===i));if(i!=null)park(x,i)}}
-function arrivals(){for(let x of c)if(x.eta<=t&&['途中','補水','後送'].includes(x.state)){if(x.state==='補水')x.w=x.cap;x.arrived=t;x.state='待停';report(x.id+' 抵達待停')}delegate()}
+function arrivals(){for(let x of c)if(x.eta<=t&&['途中','補水','後送'].includes(x.state)){if(x.state==='補水')x.w=x.cap;x.arrived=t;x.state='待停';x.sirenAt=Date.now();report(x.id+' 抵達待停')}delegate()}
 function manual(i){if(done)return;park(c[sel],i);delegate();if(c[sel].slot>=0)showTab('cmd');draw()}
 function support(k){
 if(done||!started||!supportAllowed(k))return
@@ -1247,7 +1404,7 @@ moveCrew(x,q,i,Array.from({length:q.n},(_,j)=>[a+(m==='搜救'?0:j*11),b]),q.ent
 }
 q.rescueArea=false;q.orderedAt=Date.now();q.m=m;q.p=target;q.time=0;q.air=100;report(x.id+' 第'+(i+1)+'組 '+m+(m==='待命'?'':' → '+z[target].name))}
 draw()}
-function finish(s){cancelOrders();done=true;clearInterval(typing);$('result').textContent=s;$('start').disabled=$('level').disabled=false;$('start').textContent='重新出勤';report(s);record(fieldReport());review('summary')}
+function finish(s){quietScene();cancelOrders();done=true;clearInterval(typing);$('result').textContent=s;$('start').disabled=$('level').disabled=false;$('start').textContent='重新出勤';report(s);record(fieldReport());review('summary')}
 function tick(){if(done||!started)return
 t++;arrivals();if(t%60===0){record(fieldReport());if(tab==='radio')paintRadio()}
 let special=z.map(()=>0),flow=z.map(()=>0),cool=z.map(()=>0),search=z.map(()=>0),inspect=z.map(()=>false)
@@ -1481,7 +1638,7 @@ function front(){
 if(lesson>=0)endPractice()
 if(!done)return
 $('shell').className='home'
-$('landing').innerHTML=`<div class="poster">
+$('landing').innerHTML=`<div class="poster"><button type="button" class="soundKey" onclick="toggleSound()" aria-label="音效">🔊</button>
 <svg class="posterArt" viewBox="0 0 900 680" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
 <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#151e31"/><stop offset=".52" stop-color="#ac4f40"/><stop offset=".82" stop-color="#ffab58"/></linearGradient>
 <radialGradient id="flare"><stop stop-color="#ffcd6b"/><stop offset=".48" stop-color="#f86125" stop-opacity=".85"/><stop offset="1" stop-color="#dc3720" stop-opacity="0"/></radialGradient>
@@ -1524,7 +1681,7 @@ ${Array.from({length:24},(_,i)=>`<path d="M${i*129%880} ${i*87%320}l6 -8" stroke
 <p>調派車組、控制火勢，帶每個人回家。</p>
 <div class="homeActions"><button class="gold" onclick="levelMenu()">選擇關卡 <span>→</span></button><button onclick="practice()">新手教學 <span>▶</span></button></div>
 <small>11 個案件　·　隨機勤務　·　單人即時策略</small></div></div>`
-window.scrollTo(0,0)
+soundLabel();window.scrollTo(0,0)
 }
 function levelMenu(){
 if(lesson>=0)endPractice()
